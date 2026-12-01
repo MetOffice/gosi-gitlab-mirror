@@ -184,9 +184,9 @@ CONTAINS
       REAL(wp), DIMENSION(jpi,jpj) ::   zmsk01x, zmsk01y                ! dummy arrays
       REAL(wp), DIMENSION(jpi,jpj) ::   zmsk00x, zmsk00y                ! mask for ice presence
 
-      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-20_wp             ! tolerance parameter
-      REAL(wp), PARAMETER          ::   zmmin  = 1._wp                  ! ice mass (kg/m2)  below which ice velocity becomes very small
-      REAL(wp), PARAMETER          ::   zamin  = 0.001_wp               ! ice concentration below which ice velocity becomes very small
+      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-10_wp             ! tolerance parameter
+      REAL(wp), PARAMETER          ::   zmmin  = 10._wp                 ! ice mass (kg/m2)  below which ice velocity is set to ocean velocity
+      REAL(wp), PARAMETER          ::   zamin  = 0.01_wp                ! ice concentration below which ice velocity is set to ocean velocity
       !! --- check convergence
       REAL(wp), DIMENSION(A2D(0))  ::   zmsk00, zmsk15
       REAL(wp), DIMENSION(A2D(0))  ::   zu_ice, zv_ice
@@ -583,14 +583,14 @@ CONTAINS
                      &            + ( 1._wp - zswitch ) * (  v_ice_b(ji,jj)                                                   &
                      &                                     + v_ice  (ji,jj) * MAX( 0._wp, zbetav - zdtevp * rn_lf_relax )     & ! static friction => slow decrease to v=0
                      &                                    ) / ( zbetav + 1._wp )                                              &
-                     &             ) * zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01y(ji,jj) )                   & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &             ) * zmsk01y(ji,jj) + v_oce(ji,jj) * ( 1._wp - zmsk01y(ji,jj) )                             & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &           )   * zmsk00y(ji,jj)
                ELSE               !--- ice velocity using EVP implicit formulation (cf Madec doc & Bouillon 2009)
                   v_ice(ji,jj) = ( (         zswitch   * ( zmV_t(ji,jj)  * v_ice(ji,jj)                                       & ! previous velocity
                      &                                    + zRHS + zTauO * v_ice(ji,jj)                                       & ! F + tau_ia + Coriolis + spg + tau_io(only ocean part)
                      &                                    ) / MAX( zepsi, zmV_t(ji,jj) + zTauO - zTauB )                      & ! m/dt + tau_io(only ice part) + landfast
                      &            + ( 1._wp - zswitch ) *   v_ice(ji,jj) * MAX( 0._wp, 1._wp - zdtevp * rn_lf_relax )         & ! static friction => slow decrease to v=0
-                     &              ) * zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01y(ji,jj) )                  & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &              ) * zmsk01y(ji,jj) + v_oce(ji,jj) * ( 1._wp - zmsk01y(ji,jj) )                            & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &            )   * zmsk00y(ji,jj)
                ENDIF
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0
@@ -635,14 +635,14 @@ CONTAINS
                      &            + ( 1._wp - zswitch ) * (  u_ice_b(ji,jj)                                                   &
                      &                                     + u_ice  (ji,jj) * MAX( 0._wp, zbetau - zdtevp * rn_lf_relax )     & ! static friction => slow decrease to v=0
                      &                                    ) / ( zbetau + 1._wp )                                              &
-                     &             ) * zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01x(ji,jj) )                   & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &             ) * zmsk01x(ji,jj) + u_oce(ji,jj) * ( 1._wp - zmsk01x(ji,jj) )                             & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &           )   * zmsk00x(ji,jj)
                ELSE               !--- ice velocity using EVP implicit formulation (cf Madec doc & Bouillon 2009)
                   u_ice(ji,jj) = ( (         zswitch   * ( zmU_t(ji,jj)  * u_ice(ji,jj)                                       & ! previous velocity
                      &                                    + zRHS + zTauO * u_ice(ji,jj)                                       & ! F + tau_ia + Coriolis + spg + tau_io(only ocean part)
                      &                                    ) / MAX( zepsi, zmU_t(ji,jj) + zTauO - zTauB )                      & ! m/dt + tau_io(only ice part) + landfast
                      &            + ( 1._wp - zswitch ) *   u_ice(ji,jj) * MAX( 0._wp, 1._wp - zdtevp * rn_lf_relax )         & ! static friction => slow decrease to v=0
-                     &              ) * zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01x(ji,jj) )                  & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &              ) * zmsk01x(ji,jj) + u_oce(ji,jj) * ( 1._wp - zmsk01x(ji,jj) )                            & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &            )   * zmsk00x(ji,jj)
                ENDIF
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0
@@ -691,14 +691,14 @@ CONTAINS
                      &            + ( 1._wp - zswitch ) * (  u_ice_b(ji,jj)                                                   &
                      &                                     + u_ice  (ji,jj) * MAX( 0._wp, zbetau - zdtevp * rn_lf_relax )     & ! static friction => slow decrease to v=0
                      &                                    ) / ( zbetau + 1._wp )                                              &
-                     &             ) * zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01x(ji,jj) )                   & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &             ) * zmsk01x(ji,jj) + u_oce(ji,jj) * ( 1._wp - zmsk01x(ji,jj) )                             & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &           )   * zmsk00x(ji,jj)
                ELSE               !--- ice velocity using EVP implicit formulation (cf Madec doc & Bouillon 2009)
                   u_ice(ji,jj) = ( (         zswitch   * ( zmU_t(ji,jj)  * u_ice(ji,jj)                                       & ! previous velocity
                      &                                    + zRHS + zTauO * u_ice(ji,jj)                                       & ! F + tau_ia + Coriolis + spg + tau_io(only ocean part)
                      &                                    ) / MAX( zepsi, zmU_t(ji,jj) + zTauO - zTauB )                      & ! m/dt + tau_io(only ice part) + landfast
                      &            + ( 1._wp - zswitch ) *   u_ice(ji,jj) * MAX( 0._wp, 1._wp - zdtevp * rn_lf_relax )         & ! static friction => slow decrease to v=0
-                     &              ) * zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01x(ji,jj) )                  & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &              ) * zmsk01x(ji,jj) + u_oce(ji,jj) * ( 1._wp - zmsk01x(ji,jj) )                            & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &            )   * zmsk00x(ji,jj)
                ENDIF
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0
@@ -743,14 +743,14 @@ CONTAINS
                      &            + ( 1._wp - zswitch ) * (  v_ice_b(ji,jj)                                                   &
                      &                                     + v_ice  (ji,jj) * MAX( 0._wp, zbetav - zdtevp * rn_lf_relax )     & ! static friction => slow decrease to v=0
                      &                                    ) / ( zbetav + 1._wp )                                              &
-                     &             ) * zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01y(ji,jj) )                   & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &             ) * zmsk01y(ji,jj) + v_oce(ji,jj) * ( 1._wp - zmsk01y(ji,jj) )                             & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &           )   * zmsk00y(ji,jj)
                ELSE               !--- ice velocity using EVP implicit formulation (cf Madec doc & Bouillon 2009)
                   v_ice(ji,jj) = ( (         zswitch   * ( zmV_t(ji,jj)  * v_ice(ji,jj)                                       & ! previous velocity
                      &                                    + zRHS + zTauO * v_ice(ji,jj)                                       & ! F + tau_ia + Coriolis + spg + tau_io(only ocean part)
                      &                                    ) / MAX( zepsi, zmV_t(ji,jj) + zTauO - zTauB )                      & ! m/dt + tau_io(only ice part) + landfast
                      &            + ( 1._wp - zswitch ) *   v_ice(ji,jj) * MAX( 0._wp, 1._wp - zdtevp * rn_lf_relax )         & ! static friction => slow decrease to v=0
-                     &              ) * zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * ( 1._wp - zmsk01y(ji,jj) )                  & ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
+                     &              ) * zmsk01y(ji,jj) + v_oce(ji,jj) * ( 1._wp - zmsk01y(ji,jj) )                            & ! v_ice = v_oce if mass < zmmin & conc < zamin
                      &            )   * zmsk00y(ji,jj)
                ENDIF
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0

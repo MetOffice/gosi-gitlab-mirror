@@ -162,9 +162,9 @@ CONTAINS
       REAL(wp), DIMENSION(A2D(nn_hls-1)) ::   zmsk01x, zmsk01y                ! dummy arrays
       REAL(wp), DIMENSION(A2D(nn_hls-1)) ::   zmsk00x, zmsk00y                ! mask for ice presence
 
-      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-20_wp             ! tolerance parameter
-      REAL(wp), PARAMETER          ::   zmmin  = 1._wp                  ! ice mass (kg/m2)  below which ice velocity becomes very small
-      REAL(wp), PARAMETER          ::   zamin  = 0.001_wp               ! ice concentration below which ice velocity becomes very small
+      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-10_wp                   ! tolerance parameter
+      REAL(wp), PARAMETER          ::   zmmin  = 10._wp                       ! ice mass (kg/m2)  below which ice velocity is set to ocean velocity
+      REAL(wp), PARAMETER          ::   zamin  = 0.01_wp                      ! ice concentration below which ice velocity is set to ocean velocity
       !! --- check convergence
       REAL(wp), DIMENSION(A2D(0))  ::   zmsk00, zmsk15
       REAL(wp), DIMENSION(A2D(0))  ::   zu_ice, zv_ice
@@ -564,8 +564,8 @@ CONTAINS
                   ENDIF
                   !
                ENDIF
-               ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
-               v_ice(ji,jj) = ( v_ice(ji,jj)*zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * (1._wp - zmsk01y(ji,jj)) ) * zmsk00y(ji,jj)
+               ! v_ice = v_oce if mass < zmmin & conc < zamin
+               v_ice(ji,jj) = ( v_ice(ji,jj) * zmsk01y(ji,jj) + v_oce(ji,jj) * (1._wp - zmsk01y(ji,jj)) ) * zmsk00y(ji,jj)
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0
                ! In theory one could set v_ice=0 but it may lead to instabilities (cf Noe Pirlet)
                v_ice(ji,jj) = v_ice(ji,jj) * ( 1._wp - 0.999_wp * fast_vmask(ji,jj) ) * ( 1._wp - 0.999_wp * icb_vmask(ji,jj) ) 
@@ -615,8 +615,8 @@ CONTAINS
                   ENDIF
                   !
                ENDIF
-               ! u_ice = u_oce/100 if mass < zmmin & conc < zamin
-               u_ice(ji,jj) = ( u_ice(ji,jj)*zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * (1._wp - zmsk01x(ji,jj)) ) * zmsk00x(ji,jj)
+               ! u_ice = u_oce if mass < zmmin & conc < zamin
+               u_ice(ji,jj) = ( u_ice(ji,jj) * zmsk01x(ji,jj) + u_oce(ji,jj) * (1._wp - zmsk01x(ji,jj)) ) * zmsk00x(ji,jj)
                ! Reduce value of u_ice drastically where masks for landfast or grounded icebergs are /=0
                ! In theory one could set u_ice=0 but it may lead to instabilities (cf Noe Pirlet)
                u_ice(ji,jj) = u_ice(ji,jj) * ( 1._wp - 0.999_wp * fast_umask(ji,jj) ) * ( 1._wp - 0.999_wp * icb_umask(ji,jj) ) 
@@ -670,8 +670,8 @@ CONTAINS
                   ENDIF
                   !
                ENDIF
-               ! u_ice = u_oce/100 if mass < zmmin & conc < zamin
-               u_ice(ji,jj) = ( u_ice(ji,jj)*zmsk01x(ji,jj) + u_oce(ji,jj) * 0.01_wp * (1._wp - zmsk01x(ji,jj)) ) * zmsk00x(ji,jj)
+               ! u_ice = u_oce if mass < zmmin & conc < zamin
+               u_ice(ji,jj) = ( u_ice(ji,jj) * zmsk01x(ji,jj) + u_oce(ji,jj) * (1._wp - zmsk01x(ji,jj)) ) * zmsk00x(ji,jj)
                ! Reduce value of u_ice drastically where masks for landfast or grounded icebergs are /=0
                ! In theory one could set u_ice=0 but it may lead to instabilities (cf Noe Pirlet)
                u_ice(ji,jj) = u_ice(ji,jj) * ( 1._wp - 0.999_wp * fast_umask(ji,jj) ) * ( 1._wp - 0.999_wp * icb_umask(ji,jj) ) 
@@ -722,8 +722,8 @@ CONTAINS
                   ENDIF
                   !
                ENDIF
-               ! v_ice = v_oce/100 if mass < zmmin & conc < zamin
-               v_ice(ji,jj) = ( v_ice(ji,jj)*zmsk01y(ji,jj) + v_oce(ji,jj) * 0.01_wp * (1._wp - zmsk01y(ji,jj)) ) * zmsk00y(ji,jj)
+               ! v_ice = v_oce if mass < zmmin & conc < zamin
+               v_ice(ji,jj) = ( v_ice(ji,jj) * zmsk01y(ji,jj) + v_oce(ji,jj) * (1._wp - zmsk01y(ji,jj)) ) * zmsk00y(ji,jj)
                ! Reduce value of v_ice drastically where masks for landfast or grounded icebergs are /=0
                ! In theory one could set v_ice=0 but it may lead to instabilities (cf Noe Pirlet)
                v_ice(ji,jj) = v_ice(ji,jj) * ( 1._wp - 0.999_wp * fast_vmask(ji,jj) ) * ( 1._wp - 0.999_wp * icb_vmask(ji,jj) ) 

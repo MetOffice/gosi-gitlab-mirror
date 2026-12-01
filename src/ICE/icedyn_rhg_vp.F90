@@ -200,9 +200,9 @@ CONTAINS
       REAL(wp), DIMENSION(jpi,jpj) ::   zmsk01x, zmsk01y                ! mask for lots of ice (1), little ice (0)
       REAL(wp), DIMENSION(jpi,jpj) ::   zmsk00x, zmsk00y                ! mask for ice presence (1), no ice (0)
       !
-      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-20_wp             ! tolerance parameter
-      REAL(wp), PARAMETER          ::   zmmin  = 1._wp                  ! ice mass (kg/m2)  below which ice velocity becomes very small
-      REAL(wp), PARAMETER          ::   zamin  = 0.001_wp               ! ice concentration below which ice velocity becomes very small
+      REAL(wp), PARAMETER          ::   zepsi  = 1.0e-10_wp             ! tolerance parameter
+      REAL(wp), PARAMETER          ::   zmmin  = 10._wp                 ! ice mass (kg/m2)  below which ice velocity is set to ocean velocity
+      REAL(wp), PARAMETER          ::   zamin  = 0.01_wp                ! ice concentration below which ice velocity is set to ocean velocity
       !! --- diags
       REAL(wp)                     ::   zsig1, zsig2, zsig12, z1_strength, zfac_x, zfac_y
       REAL(wp), DIMENSION(jpi,jpj) ::   zs1, zs2, zs12, zs12f           ! stress tensor components
@@ -848,7 +848,7 @@ CONTAINS
                            
                            u_ice(ji,jj) =   zmsk00x(ji,jj)                                        &   ! masking
                               &         * (           zmsk01x(ji,jj)   * u_ice(ji,jj)             &
-                              &           + ( 1._wp - zmsk01x(ji,jj) ) * u_oce(ji,jj) * 0.01_wp     ) * umask(ji,jj,1)
+                              &           + ( 1._wp - zmsk01x(ji,jj) ) * u_oce(ji,jj) ) * umask(ji,jj,1)
                            
                         END DO
 
@@ -943,7 +943,7 @@ CONTAINS
                             
                             v_ice(ji,jj) =   zmsk00y(ji,jj)                                        &      ! masking
                               &         * (           zmsk01y(ji,jj)   * v_ice(ji,jj)              &
-                              &           + ( 1._wp - zmsk01y(ji,jj) ) * v_oce(ji,jj) * 0.01_wp    ) * vmask(ji,jj,1)
+                              &           + ( 1._wp - zmsk01y(ji,jj) ) * v_oce(ji,jj) ) * vmask(ji,jj,1)
 
                         END DO ! jj
                         
