@@ -24,6 +24,7 @@ MODULE stprk3
    USE stprk3_stg     ! RK3 stages
    USE stp2d          ! external mode solver
    USE lib_mpp, ONLY : l_perpetual_ts
+   USE zenith_gspc, ONLY : gen_cos_zenith_angle
 
    IMPLICIT NONE
    PRIVATE
@@ -131,6 +132,7 @@ CONTAINS
       !>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
       ! Update external forcing (tides, open boundaries, ice shelf interaction and surface boundary condition (including sea-ice)
       !<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+                         CALL gen_cos_zenith_angle
       IF( ln_tide    )   CALL tide_update( kstp )                          ! update tide potential
       IF( ln_apr_dyn )   CALL sbc_apr    ( kstp )                          ! atmospheric pressure (NB: call before bdy_dta which needs ssh_ib)
       IF( ln_bdy     )   CALL bdy_dta    ( kstp, Nbb )                     ! update dynamic & tracer data at open boundaries

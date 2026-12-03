@@ -48,6 +48,7 @@ MODULE stpmlf
    USE step_oce       ! time stepping definition modules
    !
    USE domqco         ! quasi-eulerian coordinate
+   USE zenith_gspc, ONLY : gen_cos_zenith_angle
 #if defined key_si3
    USE icedia         ! ice diagnostics
 #endif
@@ -163,6 +164,7 @@ CONTAINS
       !>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
       ! Update external forcing (tides, open boundaries, ice shelf interaction and surface boundary condition (including sea-ice)
       !<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+                         CALL gen_cos_zenith_angle
       IF( ln_tide    )   CALL tide_update( kstp )                     ! update tide potential
       IF( ln_apr_dyn )   CALL sbc_apr ( kstp )                        ! atmospheric pressure (NB: call before bdy_dta which needs ssh_ib)
       IF( ln_bdy     )   CALL bdy_dta ( kstp, Nnn )                   ! update dynamic & tracer data at open boundaries

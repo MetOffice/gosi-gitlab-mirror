@@ -43,6 +43,7 @@ MODULE traqsr
    USE lib_mpp        ! MPP library
    USE lbclnk         ! ocean lateral boundary conditions (or mpp link)
    USE timing         ! Timing
+   USE zenith_gspc, ONLY : cos_zenith
 
    IMPLICIT NONE
    PRIVATE
@@ -56,6 +57,7 @@ MODULE traqsr
    LOGICAL , PUBLIC ::   ln_qsr_2bd   !: 2 band         light absorption flag
    LOGICAL , PUBLIC ::   ln_qsr_5bd   !: 5 bands        light absorption flag
    LOGICAL , PUBLIC ::   ln_qsr_bio   !: bio-model      light absorption flag
+   LOGICAL , PUBLIC ::   ln_qsr_zen   !: solar zenith angle correction for RGB and 5-band attenuation
    INTEGER , PUBLIC ::   nn_chldta    !: use Chlorophyll data Surface (=1) or not (=0)
    INTEGER , PUBLIC ::   nn_chlprfl   !: Chlorophyll vertical profile
                                       !: 0 = vertical extrapolation of surface data
@@ -88,6 +90,8 @@ MODULE traqsr
    REAL(wp) ::   r1_si1                     ! 2 band      : mean RGB  = 1/rn_si1   
    REAL(wp) ::   r1_LR, r1_LG, r1_LB, r1_LU ! RGB & UV with constant Chl
    REAL(wp) ::   zz0
+   REAL(wp), PARAMETER :: min_cos_zenith = 0.01_wp   !: minimum cosine for the solar path-length correction
+   REAL(wp), ALLOCATABLE, DIMENSION(:,:) :: r_cos_zenith   !: solar path-length multiplier (unity when disabled)
    !
    REAL(wp) , PUBLIC, DIMENSION(4,61)   ::   rktab    ! tabulated attenuation coefficients for RGB-UV absorption
    TYPE(FLD), ALLOCATABLE, DIMENSION(:) ::   sf_chl   ! structure of input Chl (file informations, fields read)
@@ -114,6 +118,8 @@ CONTAINS
       !!         5 wavebands (IR-RGB-UV) or computed by the biogeochemical model
       !!         The computation is only done down to the level where
       !!      I(k) < 1.e-15 W/m2 (i.e. over the top nk levels) .
+      !!      With ln_qsr_zen, RGB and 5-band optical paths are scaled by the
+      !!      cosine of solar zenith angle
       !!
       !! ** Action  : - update ts(jp_tem) with the penetrative solar radiation trend
       !!              - send  trend for further diagnostics (l_trdtra=T)
@@ -127,6 +133,18 @@ CONTAINS
       !!----------------------------------------------------------------------
       !
       IF( ln_timing )   CALL timing_start('tra_qsr')
+      !
+      IF( ln_qsr_zen ) THEN
+         DO_2D( 0, 0, 0, 0 )
+            IF( cos_zenith(ji,jj) > min_cos_zenith ) THEN
+               r_cos_zenith(ji,jj) = 1._wp / cos_zenith(ji,jj)
+            ELSE
+               r_cos_zenith(ji,jj) = 1._wp / min_cos_zenith
+            ENDIF
+         END_2D
+      ELSE
+         r_cos_zenith(T2D(0)) = 1._wp
+      ENDIF
       !
       IF( .NOT. l_istiled .OR. ntile == 1 )  THEN                       ! Do only on the first tile
          IF( kt == nit000 ) THEN
@@ -389,8 +407,10 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zze0 = ze0(ji,jj) * EXP( - ze3t*r1_si0 )   ;   zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )   ! IR    ; Red  at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG  )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
+            zze0 = ze0(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_si0 )
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zze0 + zzeB + zzeG + zzeR ) * wmask(ji,jj,jk+1)                                 ! Total             -      -
             !
 #if defined key_RK3
@@ -424,8 +444,9 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )                                                 ! Red          at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeR + zzeG + zzeB ) * wmask(ji,jj,jk+1)                                       ! Total             -      -
             !
 #if defined key_RK3
@@ -451,7 +472,8 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB ) ! Green ; Blue
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeG + zzeB ) * wmask(ji,jj,jk+1)                                                ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -474,7 +496,7 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )          ! Blue
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeB ) * wmask(ji,jj,jk+1)                ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -545,8 +567,10 @@ CONTAINS
       DO jk = 1, nk0                      !* near surface layers *!   (< ~12 meters : IR + RGB )
           DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zze0 = ze0(ji,jj) * EXP( - ze3t * r1_si0 )   ;   zzeR = zeR(ji,jj) * EXP( - ze3t * r1_LR )   ! IR    ; Red  at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG  )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )   ! Green ; Blue      -      -
+            zze0 = ze0(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_si0 )
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zze0 + zzeB + zzeG + zzeR ) * wmask(ji,jj,jk+1)                                     ! Total             -      -
 #if defined key_RK3
             !                                               ! RK3 : temperature trend at jk t-level
@@ -571,8 +595,9 @@ CONTAINS
       DO jk = nk0+1, nkR                  !* down to Red extinction *!   (< ~71 meters : RGB , IR removed from calculation)
           DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeR = zeR(ji,jj) * EXP( - ze3t * r1_LR )                                                 ! Red          at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB ) ! Green ; Blue      -      -
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeB + zzeG + zzeR ) * wmask(ji,jj,jk+1)                                         ! Total             -      -
 #if defined key_RK3
             !                                               ! RK3 : temperature trend at jk t-level
@@ -590,7 +615,8 @@ CONTAINS
       DO jk = nkR+1, nkG                  !* down to Green extinction *!   (< ~350 m : GB , IR+R removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB ) ! Green ; Blue at jk+1 w-level
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeG + zzeB ) * wmask(ji,jj,jk+1)                                                ! Total             -      -
 #if defined key_RK3
             !                                               ! RK3 : temperature trend at jk t-level
@@ -607,7 +633,7 @@ CONTAINS
       DO jk = nkG+1, nkB                  !* down to Blue extinction *!   (< ~1300 m : B , IR+RG removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )             ! Blue at jk+1 w-level
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeB ) * wmask(ji,jj,jk+1)                   ! Total     -      -
 #if defined key_RK3
             !                                               ! RK3 : temperature trend at jk t-level
@@ -850,9 +876,11 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zze0 = ze0(ji,jj) * EXP( - ze3t*r1_si0 )   ;   zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )   ! IR    ; Red  at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG  )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
-            zzeU = zeU(ji,jj) * EXP( - ze3t*r1_LU  )                                                 !    UV             -      -
+            zze0 = ze0(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_si0 )
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zze0 + zzeU + zzeB + zzeG + zzeR ) * wmask(ji,jj,jk+1)                          ! Total             -      -
             !
 #if defined key_RK3
@@ -886,8 +914,10 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )    ;  zzeU = zeU(ji,jj) * EXP( - ze3t*r1_LU )   ! Red   ;   UV at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeR + zzeG + zzeB + zzeU ) * wmask(ji,jj,jk+1)                                ! Total             -      -
             !
 #if defined key_RK3
@@ -913,8 +943,9 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB ) ! Green ; Blue
-            zzeU = zeU(ji,jj) * EXP( - ze3t * r1_LU )                                                 !    UV
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zzeG + zzeB + zzeU ) * wmask(ji,jj,jk+1)                                         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -938,8 +969,8 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )          ! Blue
-            zzeU = zeU(ji,jj) * EXP( - ze3t * r1_LU )          !   UV 
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zzeB + zzeU ) * wmask(ji,jj,jk+1)         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -963,7 +994,7 @@ CONTAINS
             !
             !                                      !- fluxes at jk+1 w-level
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )          ! Blue
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeB ) * wmask(ji,jj,jk+1)         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -1040,9 +1071,11 @@ CONTAINS
       DO jk = 1, nk0                      !* near surface layers *!   (< ~12 meters : IR + RGB + UV)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zze0 = ze0(ji,jj) * EXP( - ze3t*r1_si0 )   ;   zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )   ! IR    ; Red  at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG  )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
-            zzeU = zeU(ji,jj) * EXP( - ze3t*r1_LU )                                                  !    UV             -      -
+            zze0 = ze0(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_si0 )
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zze0 + zzeU + zzeB + zzeG + zzeR ) * wmask(ji,jj,jk+1)                          ! Total             -      -
             !
 #if defined key_RK3
@@ -1069,8 +1102,10 @@ CONTAINS
       DO jk = nk0+1, nkR                  !* down to Red extinction *!   (< ~71 meters : RGB + UV, IR removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeR = zeR(ji,jj) * EXP( - ze3t*r1_LR )   ;   zzeU = zeU(ji,jj) * EXP( - ze3t*r1_LU )   ! Red   ;   UV at jk+1 w-level
-            zzeG = zeG(ji,jj) * EXP( - ze3t*r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t*r1_LB )   ! Green ; Blue      -      -
+            zzeR = zeR(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LR )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeR + zzeG + zzeB + zzeU ) * wmask(ji,jj,jk+1)                                ! Total             -      -
             !
 #if defined key_RK3
@@ -1089,8 +1124,9 @@ CONTAINS
       DO jk = nkR+1, nkG                  !* down to Green extinction *!   (< ~350 m : GB + UV , IR+R removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeG = zeG(ji,jj) * EXP( - ze3t * r1_LG )   ;   zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB ) ! Green ; Blue
-            zzeU = zeU(ji,jj) * EXP( - ze3t * r1_LU )                                                 !    UV
+            zzeG = zeG(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LG )
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zzeG + zzeB + zzeU ) * wmask(ji,jj,jk+1)                                         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -1107,8 +1143,8 @@ CONTAINS
       DO jk = nkG+1, nkU                  !* down to UV extinction *!   (< ~1000 m : B + UV, IR+RG removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )          ! Blue
-            zzeU = zeU(ji,jj) * EXP( - ze3t * r1_LU )          !   UV 
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
+            zzeU = zeU(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LU )
             zzeT = ( zzeB + zzeU ) * wmask(ji,jj,jk+1)         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -1125,7 +1161,7 @@ CONTAINS
       DO jk = nkU+1, nkB                  !* down to Blue extinction *!   (< ~1300 m : B, IR+RG+UV removed from calculation)
          DO_2D( 0, 0, 0, 0 )
             ze3t = e3t(ji,jj,jk,Kmm)
-            zzeB = zeB(ji,jj) * EXP( - ze3t * r1_LB )          ! Blue
+            zzeB = zeB(ji,jj) * EXP( - ze3t * r_cos_zenith(ji,jj) * r1_LB )
             zzeT = ( zzeB ) * wmask(ji,jj,jk+1)         ! Total             -      -
 #if defined key_RK3
             !                                      !- RK3 : temperature trend at jk t-level
@@ -1236,7 +1272,7 @@ CONTAINS
       CHARACTER(len=lc)  ::   cn_dir   ! Root directory for location of ssc files
       TYPE(FLD_N)        ::   sn_chl   ! informations about the chlorofyl field to be read
       !!
-      NAMELIST/namtra_qsr/  sn_chl, cn_dir, ln_qsr_rgb, ln_qsr_2bd, ln_qsr_5bd, ln_qsr_bio,  &
+      NAMELIST/namtra_qsr/  sn_chl, cn_dir, ln_qsr_rgb, ln_qsr_2bd, ln_qsr_5bd, ln_qsr_bio, ln_qsr_zen,  &
          &                  nn_chldta, nn_chlprfl, rn_abs, rn_par, rn_si0, rn_si1
       !!----------------------------------------------------------------------
       !
@@ -1253,6 +1289,7 @@ CONTAINS
          WRITE(numout,*) '      2 band               light penetration           ln_qsr_2bd = ', ln_qsr_2bd
          WRITE(numout,*) '      UV-R-G-B-IR          light penetration           ln_qsr_5bd = ', ln_qsr_5bd
          WRITE(numout,*) '      bio-model            light penetration           ln_qsr_bio = ', ln_qsr_bio
+         WRITE(numout,*) '      RGB & 5 bands: solar zenith angle correction      ln_qsr_zen = ', ln_qsr_zen
          WRITE(numout,*) '      RGB &   5 bands: Chl data (=1) or cst value (=0) nn_chldta  = ', nn_chldta
          WRITE(numout,*) '      RGB &   5 bands: Chl vertical profile (=0,1,2)   nn_chlprfl = ', nn_chlprfl
          WRITE(numout,*) '      RGB & 2/5 bands: fraction of light (rn_si1)      rn_abs     = ', rn_abs
@@ -1279,6 +1316,8 @@ CONTAINS
       IF( ln_qsr_bio                      )   nqsr = np_BIO
       !
       !                       !**  Initialisation  **!
+      !
+      ALLOCATE( r_cos_zenith(jpi,jpj) )
       !
       !                                !==  Infrared attenuation  ==!   (all schemes)
       !                                !============================!

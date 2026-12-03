@@ -713,6 +713,7 @@ that are available in the tidal-forcing implementation (see
       <field id="precip"       long_name="Total precipitation"                  standard_name="precipitation_flux"                                                   unit="kg/m2/s"   />
       <field id="wclosea"      long_name="closed sea empmr correction"          standard_name="closea_empmr"                                                         unit="kg/m2/s"   />
 
+      <field id="cos_zenith"   long_name="cosine_of_the_solar_zenith_angle"      standard_name="cosine_of_the_solar_zenith_angle"                                     unit="1"                         />
       <field id="qt"           long_name="Net Downward Heat Flux"                standard_name="surface_downward_heat_flux_in_sea_water"                              unit="W/m2"                      />
       <field id="qns"          long_name="non solar Downward Heat Flux"                                                                                               unit="W/m2"                      />
       <field id="qsr"          long_name="Shortwave Radiation"                   standard_name="net_downward_shortwave_flux_at_sea_water_surface"                     unit="W/m2"                      />
