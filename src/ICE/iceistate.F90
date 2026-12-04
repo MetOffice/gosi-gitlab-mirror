@@ -388,7 +388,11 @@ CONTAINS
          ! ice concentration should not exceed amax
          at_i(:,:) = SUM( a_i, dim=3 )
          DO jl = 1, jpl
-            WHERE( at_i(:,:) > rn_amax_2d(:,:) )   a_i(:,:,jl) = a_i(:,:,jl) * rn_amax_2d(:,:) / at_i(:,:)
+            WHERE( at_i(:,:) > rn_amax_2d(:,:) )    a_i (:,:,jl) = a_i (:,:,jl) * rn_amax_2d(:,:) / at_i(:,:)
+            IF( ln_pnd_LEV .OR. ln_pnd_TOPO ) THEN
+               WHERE( at_i(:,:) > rn_amax_2d(:,:) ) a_ip(:,:,jl) = a_ip(:,:,jl) * rn_amax_2d(:,:) / at_i(:,:)
+            ENDIF
+
          END DO
         at_i(:,:) = SUM( a_i, dim=3 )
          !

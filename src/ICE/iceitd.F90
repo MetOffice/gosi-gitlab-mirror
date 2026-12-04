@@ -528,8 +528,10 @@ CONTAINS
       ! at_i must be <= rn_amax
       ztmp(1:npti) = SUM( a_i_2d(1:npti,:), dim=2 )
       DO jl  = 1, jpl
-         WHERE( ztmp(1:npti) > rn_amax_1d(1:npti) )   &
-            &   a_i_2d(1:npti,jl) = a_i_2d(1:npti,jl) * rn_amax_1d(1:npti) / ztmp(1:npti)
+         WHERE( ztmp(1:npti) > rn_amax_1d(1:npti) )    a_i_2d (1:npti,jl) = a_i_2d (1:npti,jl) * rn_amax_1d(1:npti) / ztmp(1:npti)
+         IF( ln_pnd_LEV .OR. ln_pnd_TOPO ) THEN
+            WHERE( ztmp(1:npti) > rn_amax_1d(1:npti) ) a_ip_2d(1:npti,jl) = a_ip_2d(1:npti,jl) * rn_amax_1d(1:npti) / ztmp(1:npti)
+         ENDIF
       END DO
 
       !-------------------------------------------------------------------------------
