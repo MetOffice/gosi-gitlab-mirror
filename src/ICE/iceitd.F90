@@ -488,8 +488,12 @@ CONTAINS
 
       DO jl  = 1, jpl
          DO_2D(0, 0, 0, 0)
-            IF( iptidx(ji,jj) .AND. ztmp(ji,jj) > rn_amax_2d(ji,jj) )   &
-               &   a_i(ji,jj,jl) = a_i(ji,jj,jl) * rn_amax_2d(ji,jj) / ztmp(ji,jj)
+            IF( iptidx(ji,jj) .AND. ztmp(ji,jj) > rn_amax_2d(ji,jj) ) THEN
+               ! ice concentration
+               a_i(ji,jj,jl) = a_i(ji,jj,jl) * rn_amax_2d(ji,jj) / ztmp(ji,jj)
+               ! pond concentration
+               IF( ln_pnd_LEV .OR. ln_pnd_TOPO )   a_ip(ji,jj,jl) = a_ip(ji,jj,jl) * rn_amax_2d(ji,jj) / ztmp(ji,jj)
+            ENDIF
          END_2D
       END DO
 
