@@ -77,7 +77,12 @@ CONTAINS
       !                             !-----------------------------------------------------
       at_i(A2D(0)) = SUM( a_i(A2D(0),:), dim=3 )
       DO jl = 1, jpl
-         WHERE( at_i(A2D(0)) > rn_amax_2d(A2D(0)) )   a_i(A2D(0),jl) = a_i(A2D(0),jl) * rn_amax_2d(A2D(0)) / at_i(A2D(0))
+         ! ice concentration
+         WHERE( at_i(A2D(0)) > rn_amax_2d(A2D(0)) )    a_i (A2D(0),jl) = a_i (A2D(0),jl) * rn_amax_2d(A2D(0)) / at_i(A2D(0))
+         ! pond concentration
+         IF ( ln_pnd_LEV .OR. ln_pnd_TOPO ) THEN
+            WHERE( at_i(A2D(0)) > rn_amax_2d(A2D(0)) ) a_ip(A2D(0),jl) = a_ip(A2D(0),jl) * rn_amax_2d(A2D(0)) / at_i(A2D(0))
+         ENDIF
       END DO    
       !                             !-----------------------------------------------------
       !                             !  Rebin categories with thickness out of bounds     !
