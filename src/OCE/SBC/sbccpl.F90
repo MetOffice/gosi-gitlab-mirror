@@ -2084,6 +2084,14 @@ CONTAINS
       !
 #if defined key_si3 || defined key_cice
 
+#if defined key_agrif
+      ! AGRIF children never send to the atmosphere, so a_i_last_couple is never set
+      ! by sbc_cpl_snd (root only). Use the child's own ice fraction at each receive.
+      IF( .NOT. Agrif_Root() ) THEN
+         IF( nrcvinfo(jpr_topm) == OASIS_Rcv .OR. kt == nit000 )   a_i_last_couple(:,:,:) = a_i(:,:,:)
+      ENDIF
+#endif
+
       !
       IF( ln_mixcpl )   zmsk(:,:) = 1. - xcplmask(:,:,0)
       ziceld(:,:) = 1._wp - picefr(:,:)
