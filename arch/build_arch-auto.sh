@@ -439,6 +439,15 @@ then
        "       please define your C compiler with 'export CCnemo=...'"
     exit 1
 fi
+# Required linking options can be specified here directly, as the options
+# specified in variable LDFLAGS are not taken into account when linking the
+# nesting source-code conversion tool
+case "${ftncomp}" in
+    # Append an option to instruct the linker to ignore multiple definitions,
+    # and suppress warnings due to this option remaining unused during the
+    # compilation stage
+    cray)   CCnemo="${CCnemo} -Wl,\"--allow-multiple-definition\" -Qunused-arguments" ;;
+esac
 #
 #-----------------------------------------------------
 # CPP
