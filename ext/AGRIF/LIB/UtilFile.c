@@ -73,7 +73,6 @@ FILE* open_for_append (const char *filename)
 /******************************************************************************/
 long int setposcurname(FILE *fileout)
 {
-    fflush(fileout);
     return ftell(fileout);
 }
 
