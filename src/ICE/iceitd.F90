@@ -483,6 +483,8 @@ CONTAINS
       DO_2D( 0, 0, 0, 0 )
          IF( iptidx(ji,jj) ) THEN
             ztmp(ji,jj) = SUM( a_i(ji,jj,:) )
+         ELSE
+            ztmp(ji,jj) = 0._wp
          ENDIF
       END_2D
 
