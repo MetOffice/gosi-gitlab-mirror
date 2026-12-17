@@ -22,6 +22,7 @@ MODULE tsltde
    USE daymod, ONLY : ndt05   ! half-length of time step
    USE in_out_manager         ! I/O units
    USE iom                    ! xIOs server
+   USE timing, ONLY : timing_start, timing_stop
 
    IMPLICIT NONE
    PRIVATE
@@ -69,10 +70,11 @@ MODULE tsltde
 
    REAL(wp), PUBLIC, ALLOCATABLE, DIMENSION(:,:)     ::   tsltde_pot         !: tide-generating potential
    REAL(wp),         ALLOCATABLE, DIMENSION(:,:,:)   ::   pot_astro_comp     ! Tidal-potential components for diagnostic output
-   REAL(wp),         ALLOCATABLE, DIMENSION(:,:,:)   ::   amp_pot, phi_pot   ! Amplitudes and phases for tidal potential
+   REAL(wp),         ALLOCATABLE, DIMENSION(:,:,:)   ::   acp_pot, asp_pot   ! Tidal-potential phasor projections
    REAL(wp),         ALLOCATABLE, DIMENSION(:,:,:,:) ::   ampphi_pot_ext     ! External contributions to the tidal potential
 
    !! * Substitutions
+#  include "do_loop_substitute.h90"
 #  include "read_nml_substitute.h90"
    !!----------------------------------------------------------------------
    !! NEMO/OCE 5.1.a, NEMO Consortium (2026)
@@ -84,9 +86,10 @@ CONTAINS
       !!----------------------------------------------------------------------
       !!                    ***  ROUTINE tsl_tde_init  ***
       !!----------------------------------------------------------------------      
-      INTEGER  :: ji, jk
+      INTEGER ::   ji, jk
       CHARACTER(LEN=4), DIMENSION(jptsltde_max) ::   cn_tsltde_constituent   ! Names of selected tidal components
-      INTEGER  ::   ios                 ! Local integer output status for namelist read
+      INTEGER ::   ios     ! Local integer output status for namelist read
+      INTEGER ::   istat   ! Memory-allocation status
       !
       NAMELIST/namtsl_tde/ln_tsltde,      cn_tsltde_constituent, nn_tsltde_var, ln_tsltde_pot, rn_tsltde_gamma,   &
          &                ln_tsltde_ramp, rn_tsltde_ramp_dt
@@ -134,7 +137,8 @@ CONTAINS
       ! Ensure that tidal components have been set in namelist_cfg
       IF( ntsltde_harmo == 0 )   CALL ctl_stop( 'tsl_tde_init : No tidal components set in namtsl_tde' )
       !
-      ALLOCATE( amp_pot(jpi,jpj,ntsltde_harmo), phi_pot(jpi,jpj,ntsltde_harmo), tsltde_pot(jpi,jpj) )
+      ALLOCATE( acp_pot(jpi,jpj,ntsltde_harmo), asp_pot(jpi,jpj,ntsltde_harmo), tsltde_pot(jpi,jpj), STAT=istat )
+      IF( istat /= 0 ) CALL ctl_stop( 'tsl_tde_init: memory allocation failed' )
       !
       ! Disable diagnostic output by default
       ll_diatide = .FALSE.
@@ -251,11 +255,12 @@ CONTAINS
    END SUBROUTINE tsl_tde_init_osc
 
 
-   SUBROUTINE tide_init_potential
+   SUBROUTINE tsl_tde_init_pot
       !!----------------------------------------------------------------------
-      !!                 ***  ROUTINE tide_init_potential  ***
+      !!                  ***  ROUTINE tsl_tde_init_pot  ***
       !!
-      !! ** Purpose : Compute the tidal potential at midnight GMT
+      !! ** Purpose : Initialisation of the spatial pattern of the tidal
+      !!              potential
       !!
       !! ** Reference :
       !!      CT71) Cartwright, D. E. and Tayler, R. J. (1971): New computations of
@@ -263,10 +268,10 @@ CONTAINS
       !!            pp. 45-74. DOI: 10.1111/j.1365-246X.1971.tb01803.x
       !!
       !!----------------------------------------------------------------------
-      INTEGER  ::   ji, jj, jtde              ! Loop indices
-      LOGICAL  ::   ll_ext                    ! External-contribution flag
-      REAL(wp) ::   zcons, zlat, zlon, zarg   ! Local scalars
-      REAL(wp) ::   zcs,   zcos, zsin, zamp   ! Local scalars
+      INTEGER  ::   ji, jj, jtde             ! Loop indices
+      LOGICAL  ::   ll_ext                   ! External-contribution flag
+      REAL(wp) ::   zcons, zlat, zlon        ! Local scalars
+      REAL(wp) ::   zcos, zsin, zamp, zphi   ! Local scalars
       !!----------------------------------------------------------------------
       !
       ll_ext = ALLOCATED( ampphi_pot_ext )
@@ -275,49 +280,48 @@ CONTAINS
       ! result in a potential even if the astronomical potential has not been activated (ln_tsltde_pot=F)
       IF( ll_ext ) THEN
          DO jtde = 1, ntsltde_harmo
-            amp_pot(:,:,jtde) = stsltde_harmonics(jtde)%f * ampphi_pot_ext(:,:,1,jtde)
-            phi_pot(:,:,jtde) = ampphi_pot_ext(:,:,2,jtde) + stsltde_harmonics(jtde)%v0 + stsltde_harmonics(jtde)%u
+            DO_2D( nn_hls, nn_hls, nn_hls, nn_hls )
+               acp_pot(ji,jj,jtde) = ampphi_pot_ext(ji,jj,1,jtde) * COS( ampphi_pot_ext(ji,jj,2,jtde) )
+               asp_pot(ji,jj,jtde) = ampphi_pot_ext(ji,jj,1,jtde) * SIN( ampphi_pot_ext(ji,jj,2,jtde) )
+            END_2D
          END DO
       END IF
       !
       ! Compute the tidal potential associated with individual tidal constituents (with or without external contribution)
       IF( ln_tsltde_pot ) THEN
          DO jtde = 1, ntsltde_harmo
-            zcons = rn_tsltde_gamma * tide_components(jtde)%equitide * stsltde_harmonics(jtde)%f
-            DO ji = 1, jpi
-               DO jj = 1, jpj
-                  zlat = gphit(ji,jj) * rad   ! latitude en radian
-                  zlon = glamt(ji,jj) * rad   ! longitude en radian
-                  zarg = stsltde_harmonics(jtde)%v0 + stsltde_harmonics(jtde)%u + tide_components(jtde)%nt * zlon
-                  ! le potentiel est composé des effets des astres:
-                  SELECT CASE( tide_components(jtde)%nt )
-                  CASE( 0 )                                               !   long-periodic constituents (included unless compat.
-                     zcs = zcons * ( 0.5_wp - 1.5_wp * SIN( zlat )**2 )   !   with the original formulation is requested);
-                     IF ( nn_tsltde_var < 1 ) zcs = 0.0_wp
-                  CASE( 1 )                                               !   diurnal constituents;
-                     zcs = zcons * SIN( 2.0_wp * zlat )
-                  CASE( 2 )                                               !   semi-diurnal constituents;
-                     zcs = zcons * COS( zlat )**2
-                  CASE( 3 )                                               !   terdiurnal constituents, the colatitude-dependent
-                     zcs = zcons * COS( zlat )**3                         !   factor is sin(theta)^3 (Table 2 of CT71);
-                  CASE DEFAULT                                            !   constituents of higher frequency are not included
-                     zcs = 0.0_wp
-                  END SELECT
-                  zcos =           zcs * COS( zarg )
-                  zsin = -1.0_wp * zcs * SIN( zarg )
-                  IF( ll_ext ) THEN   ! With external potential contribution
-                     zcos = zcos + amp_pot(ji,jj,jtde) * COS( phi_pot(ji,jj,jtde) )
-                     zsin = zsin - amp_pot(ji,jj,jtde) * SIN( phi_pot(ji,jj,jtde) )
-                  END IF
+            zcons = rn_tsltde_gamma * tide_components(jtde)%equitide
+            DO_2D( nn_hls, nn_hls, nn_hls, nn_hls )
+               zlat = gphit(ji,jj) * rad   ! latitude en radian
+               zlon = glamt(ji,jj) * rad   ! longitude en radian
+               zphi = tide_components(jtde)%nt * zlon
+               ! le potentiel est compose des effets des astres:
+               SELECT CASE( tide_components(jtde)%nt )
+               CASE( 0 )                                               !   long-periodic constituents (included unless compat.
+                  zamp = zcons * ( 0.5_wp - 1.5_wp * SIN( zlat )**2 )  !   with the original formulation is requested);
+                  IF ( nn_tsltde_var < 1 ) zamp = 0.0_wp
+               CASE( 1 )                                               !   diurnal constituents;
+                  zamp = zcons * SIN( 2.0_wp * zlat )
+               CASE( 2 )                                               !   semi-diurnal constituents;
+                  zamp = zcons * COS( zlat )**2
+               CASE( 3 )                                               !   terdiurnal constituents, the colatitude-dependent
+                  zamp = zcons * COS( zlat )**3                        !   factor is sin(theta)^3 (Table 2 of CT71);
+               CASE DEFAULT                                            !   constituents of higher frequency are not included
+                  zamp = 0.0_wp
+               END SELECT
+               IF( ll_ext ) THEN   ! With external potential contribution
+                  zcos =           zamp * COS( zphi ) + acp_pot(ji,jj,jtde)
+                  zsin = -1.0_wp * zamp * SIN( zphi ) - asp_pot(ji,jj,jtde)
                   zamp = SQRT( zcos * zcos + zsin * zsin )
-                  amp_pot(ji,jj,jtde) = zamp
-                  phi_pot(ji,jj,jtde) = ATAN2( -1.0_wp * zsin / MAX( 1.e-10_wp, zamp ), zcos / MAX( 1.e-10_wp, zamp ) )
-               END DO
-            END DO
+                  zphi = ATAN2( -1.0_wp * zsin / MAX( 1.e-10_wp, zamp ), zcos / MAX( 1.e-10_wp, zamp ) )
+               END IF
+               acp_pot(ji,jj,jtde) = zamp * COS( zphi )
+               asp_pot(ji,jj,jtde) = zamp * SIN( zphi )
+            END_2D
          END DO
       END IF
       !
-   END SUBROUTINE tide_init_potential
+   END SUBROUTINE tsl_tde_init_pot
 
    SUBROUTINE tsl_tde_init_pot_ext( kcomp, pampphi_pot )
       !!----------------------------------------------------------------------
@@ -355,6 +359,8 @@ CONTAINS
       INTEGER                ::   jk   ! Loop index
       !!----------------------------------------------------------------------
       !
+      IF( ln_timing )   CALL timing_start( 'tsl_tde_stp' )
+      !
       ! At the first time step
       IF( kt == nit000 ) THEN
          ! Update the diagnostic-output flag and, if required, allocate a temporary array for diagnostic output
@@ -363,6 +369,9 @@ CONTAINS
             IF( iom_use( 'tide_pot_' // TRIM( stsltde_harmonics(jk)%cname_tide ) ) )   ll_diatide = .TRUE.
          END DO
          IF( ll_diatide )   ALLOCATE( pot_astro_comp(jpi,jpj,ntsltde_harmo) )
+         !
+         CALL tsl_tde_init_pot   ! Initialise the tide potential, either for the selected tidal constituents (ln_tsltde_pot = T),
+         !                       !    from external contributions (added via procedure tide_init_pot_ext), or both
       END IF
       !
       ! At the start of a new day (midnight GMT)
@@ -372,7 +381,7 @@ CONTAINS
          !
          IF(lwp) THEN
             WRITE(numout,*)
-            WRITE(numout,*) 'tsl_tde_stp : update of the tidal constituents and potential at kt=', kt
+            WRITE(numout,*) 'tsl_tde_stp : update of the tidal constituents at kt=', kt
             WRITE(numout,*) '~~~~~~~~~~~ '
             DO jk = 1, ntsltde_harmo
                WRITE(numout,*) stsltde_harmonics(jk)%cname_tide, stsltde_harmonics(jk)%u, &
@@ -380,10 +389,9 @@ CONTAINS
             END DO
          ENDIF
          !
-         CALL tide_init_potential   ! Initialise the tide potential, either for the selected tidal constituents (ln_tsltde_pot = T),
-         !                          !    from external contributions (added via procedure tide_init_pot_ext), or both
-         !
       ENDIF
+      !
+      IF( ln_timing )   CALL timing_stop( 'tsl_tde_stp' )
       !
    END SUBROUTINE tsl_tde_stp
 
@@ -624,21 +632,30 @@ CONTAINS
       INTEGER,            INTENT(in   ) ::   Kmm           ! Time-level index
       REAL(wp), OPTIONAL, INTENT(in   ) ::   psal_scalar   ! Coefficient for scalar SAL approximation
       !
-      INTEGER                            ::   jtde                 ! Dummy loop index
-      REAL(wp)                           ::   zt, zramp, zscalar   ! Local scalars
-      REAL(wp), DIMENSION(ntsltde_harmo) ::   zwt                  ! Temporary array
+      INTEGER  ::   ji, jj, jtde         ! Dummy loop indices
+      REAL(wp) ::   zt, zramp, zscalar   ! Local scalars
+      REAL(wp) ::   zphi, zfcp, zfsp     ! Local scalars
       !!----------------------------------------------------------------------      
       !
+      IF( ln_timing )   CALL timing_start( 'tsl_tde_pot_upd' )
+      !
       ! Update of the tide-generating potential (sum of all harmonics) at pdelta seconds after the start of the current time step
-      zwt(:) = stsltde_harmonics(:)%omega * ( REAL( nsec_day - ndt05, KIND=wp ) + pdelta )
+      zt = REAL( nsec_day - ndt05, KIND=wp ) + pdelta
       tsltde_pot(:,:) = 0.0_wp
       DO jtde = 1, ntsltde_harmo
-         IF ( .NOT. ll_diatide ) THEN
-            tsltde_pot(:,:) = tsltde_pot(:,:) + amp_pot(:,:,jtde) * COS( zwt(jtde) + phi_pot(:,:,jtde) )
-         ELSE   ! Store the potential contribution from each tidal constituent for diagnostic output
-            pot_astro_comp(:,:,jtde) = amp_pot(:,:,jtde) * COS( zwt(jtde) + phi_pot(:,:,jtde) )
-            tsltde_pot(:,:) = tsltde_pot(:,:) + pot_astro_comp(:,:,jtde)
-         END IF
+         ! Compute f(t) * a(x) * cos(v0(t) + u(t) + omega*dt + phi(x)) as
+         ! f(t) * cos(v0(t) + u(t) + omega*dt) * a(x) * cos(phi(x)) - f(t) * sin(v0(t) + u(t) + omega*dt) * a(x) * sin(phi(x))
+         zphi = stsltde_harmonics(jtde)%v0 + stsltde_harmonics(jtde)%u + stsltde_harmonics(jtde)%omega * zt
+         zfcp = stsltde_harmonics(jtde)%f * COS( zphi )
+         zfsp = stsltde_harmonics(jtde)%f * SIN( zphi )
+         DO_2D( nn_hls, nn_hls, nn_hls, nn_hls )
+            IF ( .NOT. ll_diatide ) THEN
+               tsltde_pot(ji,jj) = tsltde_pot(ji,jj) + ( zfcp * acp_pot(ji,jj,jtde) - zfsp * asp_pot(ji,jj,jtde) )
+            ELSE   ! Store the potential contribution from each tidal constituent for diagnostic output
+               pot_astro_comp(ji,jj,jtde) = zfcp * acp_pot(ji,jj,jtde) - zfsp * asp_pot(ji,jj,jtde)
+               tsltde_pot(ji,jj) = tsltde_pot(ji,jj) + pot_astro_comp(ji,jj,jtde)
+            END IF
+         END_2D
       END DO
       !
       ! Attenuation during the initial phase of the model run (if requested)
@@ -660,6 +677,8 @@ CONTAINS
             END IF
          END DO
       END IF
+      !
+      IF( ln_timing )   CALL timing_stop( 'tsl_tde_pot_upd' )
       !
    END SUBROUTINE tsl_tde_pot_upd
 

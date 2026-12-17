@@ -149,7 +149,7 @@
    !   Note 1: the equilibrium-tide value is the amplitude of a spherical harmonic (SH) and has been interpolated from values for
    !           three epochs published by CE73 or by CT71 to a value for reference epoch 1900.0 according to equation 22 of CT71 and
    !           subsequently multiplied with the appropriate coefficient from Table 2 of CT71 after excluding the latitude-dependent
-   !           factor (the spatial dependence is applied at runtime by subroutine 'tide_init_potential' of module 'tsltde'); in
+   !           factor (the spatial dependence is applied at runtime by subroutine 'tsl_tde_init_pot' of module 'tsltde'); in
    !           particular, for the a given constitutent type, the degree and order of the SH used, the constant normalisation factor,
    !           as well as the longitudinal (lambda) and latitudinal (phi) dependence is listed in the table below (the time-varying
    !           phase for constituent n, p_n(t), is measured relative to Greenwich).
