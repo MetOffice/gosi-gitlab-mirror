@@ -156,6 +156,7 @@ CONTAINS
          DO rr = 1,nn_cpl_river
            IF ( rivers%river_area(rr) <= 0 ) THEN
              WRITE(numout,*) 'The first river with this problem is river number ',rr
+             CALL flush(numout)
              CALL ctl_stop ( 'STOP', 'ERROR: There is at least one river with a river outflow area of zero. See stdout.')
            END IF
          END DO
